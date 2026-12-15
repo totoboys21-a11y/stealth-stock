@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>주간 업무 및 일정 트래커</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+    body { font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif; background-color: #121212; color: #e0e0e0; -webkit-tap-highlight-color: transparent; user-select: none; }
+    .card-bg { background-color: #1e1e1e; border: 1px solid #2c2c2c; }
+    .subtle-text { color: #888888; }
+    .check-circle { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid #555555; display: flex; align-items: center; justify-content: center; transition: all 0.2s ease; }
+    .check-circle.up { border-color: #6b8e78; background-color: rgba(107, 142, 120, 0.2); }
+    .check-circle.up::after { content: '✓'; font-size: 12px; color: #8fbc9f; }
+    .check-circle.down { border-color: #8e736b; background-color: rgba(142, 115, 107, 0.15); }
+    .check-circle.down::after { content: 'B'; font-size: 12px; color: #bc968f; }
+
+    /* Compact layout on shorter phone screens: preserve the existing card design. */
+    .market-card { min-height: 0; }
+    @media (max-height: 900px) {
+      body { padding: 0.75rem; }
+      header { padding-bottom: 0.65rem !important; }
+      .market-card { padding: 0.5rem 0.65rem !important; }
+      .market-card .check-circle { width: 17px; height: 17px; flex: 0 0 17px; }
+      .market-card .check-circle::after { font-size: 10px; }
+      .market-card p.text-sm { font-size: 0.78rem; line-height: 1.05rem; }
+      .market-card p.text-xs { font-size: 0.67rem; line-height: 0.9rem; margin-top: 0.1rem; }
+      .market-card .text-xs.px-2 { font-size: 0.68rem; padding: 0.1rem 0.4rem; }
+      .market-card .mb-2\\.5 { margin-bottom: 0.35rem; }
+      .market-card .py-2 { padding-top: 0.3rem; padding-bottom: 0.3rem; }
+      .market-card .gap-3 { gap: 0.55rem; }
+      .market-card .mb-0\\.5 { margin-bottom: 0.1rem; }
+      .market-card .text-\\[10px\\] { font-size: 9px; }
+      .market-card .rounded-xl { border-radius: 0.65rem; }
+      .mt-3.space-y-1\\.5 > .market-card { margin-top: 0; }
+      footer { margin-top: 0.8rem !important; padding-top: 0.5rem !important; }
+    }
+    @media (max-height: 760px) {
+      body { padding: 0.55rem; }
+      header { padding-top: 0.15rem !important; padding-bottom: 0.45rem !important; }
+      .market-card { padding: 0.38rem 0.55rem !important; }
+      .market-card p.text-sm { font-size: 0.73rem; line-height: 0.95rem; }
+      .market-card p.text-xs { font-size: 0.62rem; line-height: 0.8rem; }
+      .market-card .text-xs.px-2 { font-size: 0.62rem; }
+      .market-card .check-circle { width: 15px; height: 15px; flex-basis: 15px; }
+      .market-card .check-circle::after { font-size: 9px; }
+      footer { margin-top: 0.55rem !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between p-4 max-w-md mx-auto">
+  <div>
+    <header class="flex justify-between items-center pt-2 pb-4 border-b border-neutral-800">
+      <div>
+        <p id="current-date" class="text-xs subtle-text font-medium">2026년 12월 15일 화요일</p>
+        <h1 class="text-lg font-semibold text-neutral-200 tracking-tight mt-0.5">이번주 계획 검토 및 일정</h1>
+      </div>
+      <button onclick="manualRefresh()" id="refresh-btn" class="p-2 rounded-lg bg-neutral-900 border border-neutral-800 text-neutral-400 active:scale-95 transition">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
+      </button>
+    </header>
+
+    <div class="mt-3 card-bg rounded-xl p-2.5 shadow-sm market-card">
+      <div class="flex justify-between items-center mb-2.5">
+        <span class="text-xs font-medium text-neutral-400 flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-neutral-500 animate-pulse"></span>주간 핵심 업무 진행 현황</span>
+        <span id="last-sync" class="text-[11px] text-neutral-500">확인중</span>
+      </div>
+      <div class="flex items-center justify-between py-2">
+        <div class="flex items-center gap-3">
+          <div id="kospi-status-icon" class="check-circle down"></div>
+          <div><p class="text-sm text-neutral-200 font-medium">이번주 계획 검토 보고서</p><p class="text-xs subtle-text mt-0.5">문서위치 · <span id="kospi-price" class="text-neutral-300 font-mono">조회 중...</span></p></div>
+        </div>
+        <div class="text-right"><span class="text-[10px] block text-neutral-500 mb-0.5">검토 등급</span><span id="kospi-change" class="text-xs px-2 py-0.5 rounded bg-neutral-800 font-mono" style="color:#b59b9b;">--</span></div>
+      </div>
+    </div>
+
+    <div class="mt-3 space-y-1.5">
+      <p class="text-xs font-medium text-neutral-500 px-1">이번주 세부 검토 항목</p>
+      <div class="card-bg rounded-xl p-3 flex items-center justify-between opacity-75">
+        <div class="flex items-center gap-3"><div class="check-circle"></div><div><p class="text-sm text-neutral-300">주간 부서 회의 안건 취합</p><p class="text-xs subtle-text">오전 10:30 · 회의실 B</p></div></div><span class="text-xs text-neutral-500">대기</span>
+      </div>
+      <div class="card-bg rounded-xl p-2 flex items-center justify-between market-card">
+        <div class="flex items-center gap-3">
+          <div id="kosdaq-status-icon" class="check-circle down"></div>
+          <div><p class="text-sm text-neutral-200">부서별 예산 배정안 교차 검증</p><p class="text-xs subtle-text mt-0.5">세부항목 · <span id="kosdaq-price" class="text-neutral-300 font-mono">조회 중...</span></p></div>
+        </div>
+        <div class="text-right"><span class="text-[10px] block text-neutral-500 mb-0.5">검수 등급</span><span id="kosdaq-change" class="text-xs px-2 py-0.5 rounded bg-neutral-800 font-mono" style="color:#b59b9b;">--</span></div>
+      </div>
+      <div class="card-bg rounded-xl p-3 flex items-center justify-between opacity-75">
+        <div class="flex items-center gap-3"><div class="check-circle"></div><div><p class="text-sm text-neutral-300">협력사 계약 조건 최종 확인</p><p class="text-xs subtle-text">오후 02:00 · 법무팀 공유</p></div></div><span class="text-xs text-neutral-500">검토중</span>
+      </div>
+      <div class="card-bg rounded-xl p-2 flex items-center justify-between market-card">
+        <div class="flex items-center gap-3">
+          <div id="nasdaq-status-icon" class="check-circle down"></div>
+          <div><p class="text-sm text-neutral-200">해외 협업 문서 정리</p><p class="text-xs subtle-text mt-0.5">자료 위치 · <span id="nasdaq-price" class="text-neutral-300 font-mono">조회 중...</span></p></div>
+        </div>
+        <div class="text-right"><span class="text-[10px] block text-neutral-500 mb-0.5">검토 등급</span><span id="nasdaq-change" class="text-xs px-2 py-0.5 rounded bg-neutral-800 font-mono" style="color:#b59b9b;">--</span></div>
+      </div>
+      <div class="card-bg rounded-xl p-2 flex items-center justify-between market-card">
+        <div class="flex items-center gap-3">
+          <div id="nasdaq100-status-icon" class="check-circle down"></div>
+          <div><p class="text-sm text-neutral-200">플랫폼 운영 계획 점검</p><p class="text-xs subtle-text mt-0.5">자료 위치 · <span id="nasdaq100-price" class="text-neutral-300 font-mono">조회 중...</span></p></div>
+        </div>
+        <div class="text-right"><span class="text-[10px] block text-neutral-500 mb-0.5">검토 등급</span><span id="nasdaq100-change" class="text-xs px-2 py-0.5 rounded bg-neutral-800 font-mono" style="color:#b59b9b;">--</span></div>
+      </div>
+      <div class="card-bg rounded-xl p-2 flex items-center justify-between market-card">
+        <div class="flex items-center gap-3">
+          <div id="sp500-status-icon" class="check-circle down"></div>
+          <div><p class="text-sm text-neutral-200">분기 목표 검토 자료</p><p class="text-xs subtle-text mt-0.5">자료 위치 · <span id="sp500-price" class="text-neutral-300 font-mono">조회 중...</span></p></div>
+        </div>
+        <div class="text-right"><span class="text-[10px] block text-neutral-500 mb-0.5">검토 등급</span><span id="sp500-change" class="text-xs px-2 py-0.5 rounded bg-neutral-800 font-mono" style="color:#b59b9b;">--</span></div>
+      </div>
+      <div class="card-bg rounded-xl p-2 flex items-center justify-between market-card">
+        <div class="flex items-center gap-3">
+          <div id="usdkrw-status-icon" class="check-circle down"></div>
+          <div><p class="text-sm text-neutral-200">해외 비용 산출 기준</p><p class="text-xs subtle-text mt-0.5">자료 위치 · <span id="usdkrw-price" class="text-neutral-300 font-mono">조회 중...</span></p></div>
+        </div>
+        <div class="text-right"><span class="text-[10px] block text-neutral-500 mb-0.5">검토 등급</span><span id="usdkrw-change" class="text-xs px-2 py-0.5 rounded bg-neutral-800 font-mono" style="color:#b59b9b;">--</span></div>
+      </div>
+      <div class="card-bg rounded-xl p-2 flex items-center justify-between market-card">
+        <div class="flex items-center gap-3">
+          <div id="kr2y-status-icon" class="check-circle down"></div>
+          <div><p class="text-sm text-neutral-200">국내 일정 기준 자료</p><p class="text-xs subtle-text mt-0.5">자료 위치 · <span id="kr2y-price" class="text-neutral-300 font-mono">조회 중...</span></p></div>
+        </div>
+        <div class="text-right"><span class="text-[10px] block text-neutral-500 mb-0.5">검토 등급</span><span id="kr2y-change" class="text-xs px-2 py-0.5 rounded bg-neutral-800 font-mono" style="color:#b59b9b;">--</span></div>
+      </div>
+      <div class="card-bg rounded-xl p-2 flex items-center justify-between market-card">
+        <div class="flex items-center gap-3">
+          <div id="kr10y-status-icon" class="check-circle down"></div>
+          <div><p class="text-sm text-neutral-200">장기 계획 참고 자료</p><p class="text-xs subtle-text mt-0.5">자료 위치 · <span id="kr10y-price" class="text-neutral-300 font-mono">조회 중...</span></p></div>
+        </div>
+        <div class="text-right"><span class="text-[10px] block text-neutral-500 mb-0.5">검토 등급</span><span id="kr10y-change" class="text-xs px-2 py-0.5 rounded bg-neutral-800 font-mono" style="color:#b59b9b;">--</span></div>
+      </div>
+      <div class="card-bg rounded-xl p-2 flex items-center justify-between market-card">
+        <div class="flex items-center gap-3">
+          <div id="us2y-status-icon" class="check-circle down"></div>
+          <div><p class="text-sm text-neutral-200">북미 일정 참고 자료</p><p class="text-xs subtle-text mt-0.5">자료 위치 · <span id="us2y-price" class="text-neutral-300 font-mono">조회 중...</span></p></div>
+        </div>
+        <div class="text-right"><span class="text-[10px] block text-neutral-500 mb-0.5">검토 등급</span><span id="us2y-change" class="text-xs px-2 py-0.5 rounded bg-neutral-800 font-mono" style="color:#b59b9b;">--</span></div>
+      </div>
+      <div class="card-bg rounded-xl p-2 flex items-center justify-between market-card">
+        <div class="flex items-center gap-3">
+          <div id="us10y-status-icon" class="check-circle down"></div>
+          <div><p class="text-sm text-neutral-200">글로벌 계획 참고 자료</p><p class="text-xs subtle-text mt-0.5">자료 위치 · <span id="us10y-price" class="text-neutral-300 font-mono">조회 중...</span></p></div>
+        </div>
+        <div class="text-right"><span class="text-[10px] block text-neutral-500 mb-0.5">검토 등급</span><span id="us10y-change" class="text-xs px-2 py-0.5 rounded bg-neutral-800 font-mono" style="color:#b59b9b;">--</span></div>
+      </div>
+      <div class="card-bg rounded-xl p-3 flex items-center justify-between opacity-60">
+        <div class="flex items-center gap-3"><div class="check-circle up"></div><div><p class="text-sm text-neutral-400 line-through">지난주 실적 요약 자료 아카이빙</p><p class="text-xs subtle-text">오전 08:40 · 공유드라이브</p></div></div><span class="text-xs text-neutral-500">완료됨</span>
+      </div>
+    </div>
+  </div>
+
+  <footer class="mt-6 pt-3 border-t border-neutral-900">
+    <div onclick="toggleGuide()" class="flex justify-between items-center text-xs text-neutral-500 cursor-pointer py-1"><span>문서 동기화 상태 (클릭하여 규칙 접기/펴기)</span><span id="guide-arrow">▼</span></div>
+    <div id="stealth-guide" class="hidden mt-2 p-3 rounded-lg bg-neutral-900/80 border border-neutral-800 text-[11px] text-neutral-400 space-y-1 leading-relaxed">
+      <p>• <strong class="text-neutral-300">페이지 / 줄 / 번째</strong> = <span class="text-neutral-200">코스피 지수</span> (예: 조회 중... → 5,101.39)</p>
+      <p>• <strong class="text-neutral-300">섹션 / 항목 / 번</strong> = <span class="text-neutral-200">코스닥 지수</span> (예: 조회 중... → 733.85)</p>
+      <p>• <strong class="text-neutral-300">A / B 등급</strong> = <span class="text-neutral-200">A는 상승, B는 하락</span> 변동 수치</p>
+      <p class="text-neutral-500 pt-1">* Cloudflare Worker를 통해 네이버 지수 API를 조회합니다. 네이버 API 변경이나 연결 상태에 따라 조회가 실패할 수 있습니다.</p>
+    </div>
+  </footer>
+
+<script>
+  function setTodayDate() {
+    const now = new Date();
+    const days = ['일요일','월요일','화요일','수요일','목요일','금요일','토요일'];
+    document.getElementById('current-date').innerText = `${now.getFullYear()}년 ${now.getMonth()+1}월 ${now.getDate()}일 ${days[now.getDay()]}`;
+  }
+
+  const WORKER_URL = 'https://stock-bridge.totoboys21.workers.dev/';
+  let marketRequestInFlight = false;
+  let hasValidMarketData = false;
+
+  function parseNumber(value) {
+    if (value === null || value === undefined) return NaN;
+    const n = Number(String(value).replace(/,/g, '').replace(/%/g, '').trim());
+    return Number.isFinite(n) ? n : NaN;
+  }
+
+  async function fetchIndexRealtime(code) {
+    const url = `${WORKER_URL}?code=${encodeURIComponent(code)}&_=${Date.now()}`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    try {
+      const response = await fetch(url, {
+        method: 'GET', cache: 'no-store', signal: controller.signal,
+        headers: { 'Accept': 'application/json' }
+      });
+      if (!response.ok) throw new Error(`${code}: HTTP ${response.status}`);
+      const data = await response.json();
+
+      if (data.error) throw new Error(`${code}: ${data.message || data.error}`);
+      if (data.itemCode !== code) throw new Error(`${code}: 다른 지수 데이터가 반환되었습니다.`);
+
+      // 네이버 모바일 API의 실제 응답 필드:
+      // closePrice, compareToPreviousClosePrice, fluctuationsRatio
+      const current = parseNumber(data.closePrice);
+      const change = parseNumber(data.compareToPreviousClosePrice);
+      const ratio = parseNumber(data.fluctuationsRatio);
+
+      if (!Number.isFinite(current) || current <= 0 || !Number.isFinite(change)) {
+        throw new Error(`${code}: 지수 숫자 필드를 읽을 수 없습니다.`);
+      }
+
+      const previous = current - change;
+      if (!Number.isFinite(previous) || previous <= 0) {
+        throw new Error(`${code}: 전일 지수 계산값이 올바르지 않습니다.`);
+      }
+
+      return {
+        current,
+        previous,
+        ratio: Number.isFinite(ratio) ? Math.abs(ratio) : Math.abs(change / previous * 100)
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function fetchMarketData() {
+    if (marketRequestInFlight) return;
+    marketRequestInFlight = true;
+    const syncEl = document.getElementById('last-sync');
+    syncEl.innerText = '확인중';
+    syncEl.style.color = '#a3a3a3';
+
+    try {
+      const response = await fetch(`${WORKER_URL.replace(/\/$/, '')}/api/market?_=${Date.now()}`, {
+        method: 'GET', cache: 'no-store', headers: { 'Accept': 'application/json' }
+      });
+      if (!response.ok) throw new Error(`자료 서버 응답 오류 (${response.status})`);
+      const data = await response.json();
+      if (!data.ok || !data.items) throw new Error(data.message || '자료 형식 오류');
+
+      const k = data.items;
+      updateUI('kospi', k.kospi.current, k.kospi.previous, k.kospi.ratio);
+      updateUI('kosdaq', k.kosdaq.current, k.kosdaq.previous, k.kosdaq.ratio);
+      ['nasdaq','nasdaq100','sp500','usdkrw','kr2y','kr10y','us2y','us10y'].forEach(id => {
+        const item = k[id];
+        if (item && Number.isFinite(item.current) && Number.isFinite(item.previous)) {
+          updateCompactUI(id, item.current, item.previous);
+        }
+      });
+      hasValidMarketData = true;
+      syncEl.innerText = `정상 갱신: ${new Date().toLocaleTimeString('ko-KR',{hour12:false})}`;
+      syncEl.style.color = '#9bb5a5';
+    } catch (error) {
+      syncEl.innerText = hasValidMarketData ? '확인 실패 · 마지막 정상값 유지' : '확인 실패';
+      syncEl.style.color = '#d0a18f';
+      console.error('Market data error:', error);
+    } finally {
+      marketRequestInFlight = false;
+    }
+  }
+
+  function updateCompactUI(type, current, previous) {
+    const diff = current - previous;
+    const isUp = diff > 0;
+    const change = Math.abs((diff / previous) * 100).toFixed(2);
+    const priceEl = document.getElementById(`${type}-price`);
+    const changeEl = document.getElementById(`${type}-change`);
+    const iconEl = document.getElementById(`${type}-status-icon`);
+    priceEl.innerText = Number(current).toLocaleString('en-US', {
+      minimumFractionDigits: 2, maximumFractionDigits: 2
+    });
+    changeEl.innerText = `${isUp ? 'A' : diff < 0 ? 'B' : '0'} ${change}`;
+    if (diff > 0) {
+      changeEl.style.color = '#9bb5a5';
+      iconEl.classList.remove('down'); iconEl.classList.add('up');
+    } else if (diff < 0) {
+      changeEl.style.color = '#b59b9b';
+      iconEl.classList.remove('up'); iconEl.classList.add('down');
+    } else {
+      changeEl.style.color = '#a3a3a3';
+      iconEl.classList.remove('up'); iconEl.classList.remove('down');
+    }
+  }
+
+  function updateUI(type, current, prev, explicitAbsPct = null) {
+    const diff = current - prev;
+    const absPct = explicitAbsPct !== null ? Math.abs(explicitAbsPct).toFixed(2) : Math.abs(diff / prev * 100).toFixed(2);
+    const isUp = diff >= 0;
+    const priceEl = document.getElementById(`${type}-price`);
+    const changeEl = document.getElementById(`${type}-change`);
+    const iconEl = document.getElementById(`${type}-status-icon`);
+    const fixedStr = current.toFixed(2);
+    const [intPart, decPart] = fixedStr.split('.');
+
+    if (type === 'kospi') {
+      const p1 = intPart.length >= 4 ? intPart.slice(0, intPart.length - 3) : '0';
+      const p2 = intPart.slice(-3);
+      priceEl.innerText = `${p1}페이지 ${parseInt(p2,10)}줄 ${decPart}번째`;
+    } else {
+      const s1 = intPart.length >= 3 ? intPart.slice(0, intPart.length - 2) : '0';
+      const s2 = intPart.slice(-2);
+      priceEl.innerText = `${s1}섹션 ${parseInt(s2,10)}항목 ${decPart}번`;
+    }
+
+    changeEl.innerText = `${isUp ? 'A' : 'B'} ${absPct}`;
+    if (isUp) {
+      changeEl.style.color = '#9bb5a5';
+      iconEl.classList.remove('down'); iconEl.classList.add('up');
+    } else {
+      changeEl.style.color = '#b59b9b';
+      iconEl.classList.remove('up'); iconEl.classList.add('down');
+    }
+  }
+
+  function manualRefresh() {
+    const btn = document.getElementById('refresh-btn');
+    btn.classList.add('rotate-180');
+    fetchMarketData().finally(() => setTimeout(() => btn.classList.remove('rotate-180'),300));
+  }
+
+  function toggleGuide() {
+    const guide = document.getElementById('stealth-guide');
+    const arrow = document.getElementById('guide-arrow');
+    if (guide.classList.contains('hidden')) { guide.classList.remove('hidden'); arrow.innerText = '▲'; }
+    else { guide.classList.add('hidden'); arrow.innerText = '▼'; }
+  }
+
+  window.addEventListener('load', () => {
+    setTodayDate();
+    fetchMarketData();
+    setInterval(fetchMarketData, 60000);
+  });
+</script>
+</body>
+</html>
